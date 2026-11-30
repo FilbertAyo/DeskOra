@@ -70,6 +70,12 @@ class MeetingMinuteController extends Controller
         $meetingMinute->load(['period', 'uploader']);
 
         if (! $meetingMinute->hasFile()) {
+            if (request()->user()?->can('update', $meetingMinute)) {
+                return redirect()
+                    ->route('meeting-minutes.edit', $meetingMinute)
+                    ->with('error', 'The stored PDF is missing. Upload a replacement to continue.');
+            }
+
             return redirect()
                 ->route('meetings.index', ['tab' => 'archive'])
                 ->with('error', 'The minutes file was not found in storage.');
@@ -91,7 +97,7 @@ class MeetingMinuteController extends Controller
             'period' => $this->periodPayload($meetingMinute->period),
             'meetingMinute' => $this->minutePayload($meetingMinute),
             'submitUrl' => route('meeting-minutes.update', $meetingMinute),
-            'backUrl' => route('meeting-minutes.show', $meetingMinute),
+            'backUrl' => route('meetings.index', ['tab' => 'archive']),
         ]);
     }
 
@@ -104,11 +110,10 @@ class MeetingMinuteController extends Controller
         ]);
 
         $file = $validated['file'];
+        $oldPath = $meetingMinute->path;
 
-        if ($meetingMinute->path && Storage::disk('public')->exists($meetingMinute->path)) {
-            Storage::disk('public')->delete($meetingMinute->path);
-        }
-
+        // Store the replacement first so a failed write cannot leave the record
+        // without a file after deleting the previous PDF.
         $path = $file->store('meeting-minutes/'.$meetingMinute->period_id, 'public');
 
         $meetingMinute->update([
@@ -116,7 +121,12 @@ class MeetingMinuteController extends Controller
             'path' => $path,
             'mime_type' => $file->getMimeType(),
             'size' => $file->getSize(),
+            'uploaded_by' => $request->user()->id,
         ]);
+
+        if ($oldPath && $oldPath !== $path && Storage::disk('public')->exists($oldPath)) {
+            Storage::disk('public')->delete($oldPath);
+        }
 
         return redirect()
             ->route('meeting-minutes.show', $meetingMinute)

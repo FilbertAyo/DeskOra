@@ -17,11 +17,17 @@ type Props = {
 };
 
 export default function MeetingMinutesForm({ period, submitUrl, backUrl }: Props) {
-    const form = useForm<{ file: File | null }>({ file: null });
+    const form = useForm<{ file: File | null; _method: string }>({
+        file: null,
+        _method: 'put',
+    });
     const submit = () => {
-        form.put(submitUrl, {
+        // Inertia v3 sends a real PUT for form.put(); PHP does not populate
+        // $_FILES on PUT, so the PDF never arrives. Spoof via POST + _method.
+        form.post(submitUrl, {
             forceFormData: true,
             onSuccess: () => notify('success', 'Meeting minutes updated.'),
+            onError: () => notify('error', 'Could not replace minutes. Choose a PDF and try again.'),
         });
     };
 

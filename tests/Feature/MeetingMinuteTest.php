@@ -235,6 +235,36 @@ class MeetingMinuteTest extends TestCase
         Storage::disk('public')->assertExists($minute->path);
     }
 
+    public function test_minutes_update_accepts_method_spoofed_post_with_file(): void
+    {
+        Storage::fake('public');
+
+        /** @var User $manager */
+        $manager = User::factory()->create();
+        $manager->givePermissionTo('manage minutes');
+        $period = $this->createPeriod(2026, 11, '2026-03-09', '2026-03-15');
+        $minute = $this->createMinuteForPeriod($period, $manager);
+        $oldPath = $minute->path;
+
+        $newFile = UploadedFile::fake()->create('browser-replace.pdf', 140, 'application/pdf');
+
+        // Browsers/Inertia send multipart replacements as POST + _method=PUT
+        // because PHP does not populate uploaded files on real PUT requests.
+        $response = $this->actingAs($manager)
+            ->post(route('meeting-minutes.update', $minute), [
+                '_method' => 'put',
+                'file' => $newFile,
+            ]);
+
+        $response->assertRedirect(route('meeting-minutes.show', $minute));
+
+        $minute->refresh();
+        $this->assertSame('browser-replace.pdf', $minute->stored_name);
+        $this->assertNotSame($oldPath, $minute->path);
+        Storage::disk('public')->assertMissing($oldPath);
+        Storage::disk('public')->assertExists($minute->path);
+    }
+
     public function test_user_without_manage_minutes_cannot_edit_or_update(): void
     {
         Storage::fake('public');
