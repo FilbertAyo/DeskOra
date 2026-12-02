@@ -28,13 +28,6 @@ Schedule::command('work-periods:send-reminders')
     ->timezone($appTimezone)
     ->description('Dispatch configured weekly plan/report reminders');
 
-// Personal digest (work log, actions, approvals, budgets) — Mon & Sat mornings.
-Schedule::command('deskora:send-digests')
-    ->days([1, 6])
-    ->at('08:00')
-    ->timezone($appTimezone)
-    ->description('Send rule-based digests to active users (Monday & Saturday)');
-
 // Drain the database queue without a long-running worker (cPanel-friendly).
 // Safe with existing schedule:run cron; does not require Supervisor.
 Schedule::command('queue:work database --stop-when-empty --max-time=50 --tries=3')
