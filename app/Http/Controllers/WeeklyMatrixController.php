@@ -9,6 +9,7 @@ use App\Models\WorkPeriod;
 use App\Services\WeeklyMatrixService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -38,18 +39,34 @@ class WeeklyMatrixController extends Controller
             $year = $availableYears[0];
         }
 
-        $periodCards = $this->weeklyMatrixService->periodsForCalendar($year);
-
-        return Inertia::render('WeeklyMatrix/Index', [
-            'year' => $year,
-            'availableYears' => $availableYears,
-            'periodCards' => $periodCards->map(fn (array $card) => [
+        $periodCards = $this->weeklyMatrixService->periodsForCalendar($year)
+            ->map(fn (array $card) => [
                 'period' => $this->periodPayload($card['period']),
                 'matrixCount' => $card['matrix_count'],
                 'subDepartmentCount' => $card['sub_department_count'],
                 'isCurrent' => $card['is_current'],
                 'url' => route('weekly-matrix.period', $card['period']),
-            ])->values(),
+            ])
+            ->values();
+
+        $perPage = 12;
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $paginatedPeriodCards = new LengthAwarePaginator(
+            $periodCards->forPage($page, $perPage)->values(),
+            $periodCards->count(),
+            $perPage,
+            $page,
+            [
+                'path' => $request->url(),
+                'pageName' => 'page',
+            ]
+        );
+        $paginatedPeriodCards->withQueryString();
+
+        return Inertia::render('WeeklyMatrix/Index', [
+            'year' => $year,
+            'availableYears' => $availableYears,
+            'periodCards' => $paginatedPeriodCards,
         ]);
     }
 

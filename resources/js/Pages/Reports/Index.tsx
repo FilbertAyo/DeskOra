@@ -17,7 +17,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { notify } from '@/lib/notify';
-import { PageHeader, PageShell } from '@/lib/page-kit';
+import { PageHeader, PageShell, PaginationLinks } from '@/lib/page-kit';
+
+type PageLink = { url: string | null; label: string; active: boolean };
 
 type Report = {
     id: string;
@@ -38,7 +40,7 @@ export default function ReportsIndex({
     canUpload,
     storeUrl,
 }: {
-    organizationReports: { data: Report[] };
+    organizationReports: { data: Report[]; links?: PageLink[] };
     search: string;
     canUpload: boolean;
     storeUrl: string;
@@ -133,6 +135,9 @@ export default function ReportsIndex({
                     </Card>
                 ))}
             </div>
+            {organizationReports.links && organizationReports.links.length > 3 && (
+                <PaginationLinks className="mt-4" links={organizationReports.links} />
+            )}
 
             {canUpload && (
                 <Dialog

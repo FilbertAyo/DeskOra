@@ -10,6 +10,7 @@ use App\Models\WeeklyPlanActivity;
 use App\Models\WorkPeriod;
 use App\Models\YearPlan;
 use App\Models\YearPlanActivity;
+use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -36,8 +37,34 @@ class WeeklyMatrixTest extends TestCase
         $response->assertInertia(fn (Assert $page) => $page
             ->component('WeeklyMatrix/Index')
             ->where('year', $period->year)
-            ->where('periodCards.0.period.weekNumber', $period->week_number)
-            ->where('periodCards.0.period.dateRange', $period->date_range));
+            ->where('periodCards.data.0.period.weekNumber', $period->week_number)
+            ->where('periodCards.data.0.period.dateRange', $period->date_range));
+    }
+
+    public function test_calendar_index_paginates_period_cards(): void
+    {
+        $user = $this->createActiveUser();
+        $start = Carbon::parse('2026-01-05')->startOfWeek(Carbon::MONDAY);
+
+        for ($week = 0; $week < 13; $week++) {
+            WorkPeriod::factory()->forWeek($start->copy()->addWeeks($week))->create();
+        }
+
+        $this->actingAs($user)
+            ->get(route('weekly-matrix.index', ['year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('WeeklyMatrix/Index')
+                ->has('periodCards.data', 12)
+                ->where('periodCards.current_page', 1)
+                ->where('periodCards.last_page', 2));
+
+        $this->actingAs($user)
+            ->get(route('weekly-matrix.index', ['year' => 2026, 'page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('periodCards.data', 1)
+                ->where('periodCards.current_page', 2));
     }
 
     public function test_create_update_and_delete_matrix_for_sub_department(): void
