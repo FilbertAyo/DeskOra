@@ -1093,21 +1093,43 @@ class DocumentController extends Controller
     }
 
     /**
+     * Staff cannot set budget status or notes when creating a weekly report.
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, mixed>
+     */
+    protected function lockWeeklyReportBudgetStatusesForStaff(array $content): array
+    {
+        $incomingStatuses = is_array($content['budget_statuses'] ?? null) ? $content['budget_statuses'] : [];
+        foreach ($incomingStatuses as $index => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $incomingStatuses[$index]['status'] = 'Not started';
+            $incomingStatuses[$index]['notes'] = '';
+        }
+        $content['budget_statuses'] = $incomingStatuses;
+
+        return $content;
+    }
+
+    /**
+     * Staff cannot update budget status or notes on weekly reports — keep stored values.
+     *
      * @param  array<string, mixed>  $content
      * @return array<string, mixed>
      */
     protected function preserveWeeklyReportBudgetNotes(array $content, Document $document): array
     {
         $existingStatuses = is_array($document->content) ? ($document->content['budget_statuses'] ?? []) : [];
-        $notesByUid = [];
+        $existingByUid = [];
         foreach ($existingStatuses as $row) {
             if (! is_array($row)) {
                 continue;
             }
             $uid = trim((string) ($row['budget_uid'] ?? ''));
-            $notes = trim((string) ($row['notes'] ?? ''));
-            if ($uid !== '' && $notes !== '') {
-                $notesByUid[$uid] = $notes;
+            if ($uid !== '') {
+                $existingByUid[$uid] = $row;
             }
         }
 
@@ -1117,10 +1139,26 @@ class DocumentController extends Controller
                 continue;
             }
             $uid = trim((string) ($row['budget_uid'] ?? ''));
-            $incomingNotes = trim((string) ($row['notes'] ?? ''));
-            if ($incomingNotes === '' && $uid !== '' && isset($notesByUid[$uid])) {
-                $incomingStatuses[$index]['notes'] = $notesByUid[$uid];
+            $existing = $uid !== '' ? ($existingByUid[$uid] ?? null) : (is_array($existingStatuses[$index] ?? null) ? $existingStatuses[$index] : null);
+            if (! is_array($existing)) {
+                // New rows still default; staff cannot invent status/notes beyond display defaults.
+                $incomingStatuses[$index]['status'] = 'Not started';
+                $incomingStatuses[$index]['notes'] = '';
+
+                continue;
             }
+
+            $incomingStatuses[$index]['status'] = trim((string) ($existing['status'] ?? '')) !== ''
+                ? (string) $existing['status']
+                : 'Not started';
+            $incomingStatuses[$index]['notes'] = (string) ($existing['notes'] ?? '');
+        }
+
+        // Prefer existing rows when staff omit budget_statuses entirely.
+        if ($incomingStatuses === [] && $existingStatuses !== []) {
+            $content['budget_statuses'] = $existingStatuses;
+
+            return $content;
         }
 
         $content['budget_statuses'] = $incomingStatuses;

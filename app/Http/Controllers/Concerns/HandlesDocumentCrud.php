@@ -520,6 +520,10 @@ trait HandlesDocumentCrud
                     $user,
                     $request->input('period_id')
                 );
+                // Staff cannot set budget status/notes on create; keep display defaults.
+                $rawTemplateContent = $this->lockWeeklyReportBudgetStatusesForStaff(
+                    is_array($rawTemplateContent) ? $rawTemplateContent : []
+                );
             }
             $templateContent = $this->normalizeTemplateContent(is_array($rawTemplateContent) ? $rawTemplateContent : [], $request->type);
         }

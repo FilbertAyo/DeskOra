@@ -82,7 +82,6 @@ type ManagementAssignedTask = {
     report_feedback?: string | null;
 };
 
-const BUDGET_STATUS_OPTIONS = ['Not started', 'Pending', 'Received', 'Paid'] as const;
 const MANAGEMENT_PROGRESS = ['Not started', 'In progress', 'Done', 'Partially done'] as const;
 
 type DocumentPayload = {
@@ -1205,7 +1204,6 @@ export default function DocumentsForm({
                                             form.setData('content', {
                                                 ...form.data.content,
                                                 activity_progress: [
-                                                    ...form.data.content.activity_progress,
                                                     {
                                                         activity_output: '__off_plan__',
                                                         off_plan_activity: '',
@@ -1213,6 +1211,7 @@ export default function DocumentsForm({
                                                         remarks_challenges: '',
                                                         next_step: '',
                                                     },
+                                                    ...form.data.content.activity_progress,
                                                 ],
                                             })
                                         }
@@ -1556,49 +1555,17 @@ export default function DocumentsForm({
                                                     </div>
                                                     <div>
                                                         <label className="text-muted-foreground mb-1 block text-xs">Status</label>
-                                                        <select
-                                                            className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
-                                                            value={String(statusRow.status ?? 'Not started')}
-                                                            onChange={(event) => {
-                                                                const rows = [...form.data.content.budget_statuses] as BudgetStatusRow[];
-                                                                rows[index] = {
-                                                                    ...statusRow,
-                                                                    budget_uid: String(planRow.budget_uid ?? statusRow.budget_uid ?? `plan-budget-${index}`),
-                                                                    item: String(planRow.item ?? ''),
-                                                                    status: event.target.value,
-                                                                };
-                                                                form.setData('content', {
-                                                                    ...form.data.content,
-                                                                    budget_statuses: rows,
-                                                                });
-                                                            }}
-                                                        >
-                                                            {BUDGET_STATUS_OPTIONS.map((option) => (
-                                                                <option key={option} value={option}>
-                                                                    {option}
-                                                                </option>
-                                                            ))}
-                                                        </select>
+                                                        <p className="border-input bg-muted/40 flex h-9 items-center rounded-md border px-2 text-sm">
+                                                            {String(statusRow.status ?? 'Not started')}
+                                                        </p>
                                                     </div>
                                                     <div>
                                                         <label className="text-muted-foreground mb-1 block text-xs">Notes</label>
-                                                        <Input
-                                                            value={String(statusRow.notes ?? '')}
-                                                            placeholder="Notes"
-                                                            onChange={(event) => {
-                                                                const rows = [...form.data.content.budget_statuses] as BudgetStatusRow[];
-                                                                rows[index] = {
-                                                                    ...statusRow,
-                                                                    budget_uid: String(planRow.budget_uid ?? statusRow.budget_uid ?? `plan-budget-${index}`),
-                                                                    item: String(planRow.item ?? ''),
-                                                                    notes: event.target.value,
-                                                                };
-                                                                form.setData('content', {
-                                                                    ...form.data.content,
-                                                                    budget_statuses: rows,
-                                                                });
-                                                            }}
-                                                        />
+                                                        <p className="border-input bg-muted/40 min-h-9 rounded-md border px-2 py-2 text-sm whitespace-pre-wrap">
+                                                            {String(statusRow.notes ?? '').trim() !== ''
+                                                                ? String(statusRow.notes)
+                                                                : '—'}
+                                                        </p>
                                                     </div>
                                                 </div>
                                             );
