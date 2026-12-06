@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\SystemSetting;
+use App\Services\AnnualAchievementReportService;
 use App\Services\SystemSettingService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -11,10 +13,11 @@ use Inertia\Response;
 
 class SystemSettingController extends Controller
 {
-    public const SECTIONS = ['brand', 'logos'];
+    public const SECTIONS = ['brand', 'logos', 'annual_reports'];
 
     public function __construct(
         private readonly SystemSettingService $settings,
+        private readonly AnnualAchievementReportService $annualAchievementReports,
     ) {}
 
     public function edit(Request $request): Response
@@ -24,6 +27,11 @@ class SystemSettingController extends Controller
         $section = $this->resolveSection($request->query('section'));
         $branding = $this->settings->branding();
         $formsLogoPath = $this->settings->formsLogoPublicPath();
+
+        $annualYear = $this->annualAchievementReports->resolveYear(
+            $request->filled('year') ? (int) $request->query('year') : null
+        );
+        $annualConfig = $this->annualAchievementReports->configForYear($annualYear);
 
         return Inertia::render('Settings/System/Edit', [
             'section' => $section,
@@ -37,6 +45,11 @@ class SystemSettingController extends Controller
                     'id' => 'logos',
                     'label' => 'Logos',
                     'description' => 'Portal icon, photo, and forms logo',
+                ],
+                [
+                    'id' => 'annual_reports',
+                    'label' => 'Annual reports',
+                    'description' => 'Achievement report reminder timing',
                 ],
             ],
             'brand' => [
@@ -53,6 +66,12 @@ class SystemSettingController extends Controller
                 'usingDefaultFormsLogo' => $this->settings->get(SystemSetting::KEY_FORMS_LOGO) === null
                     || $this->settings->get(SystemSetting::KEY_FORMS_LOGO) === '',
             ],
+            'annualReports' => [
+                'year' => $annualYear,
+                'years' => $this->annualAchievementReports->availableYears(),
+                'startsOn' => $annualConfig?->starts_on?->toDateString() ?? Carbon::create($annualYear, 12, 1)->toDateString(),
+                'isActive' => (bool) ($annualConfig?->is_active ?? false),
+            ],
             'updateUrl' => route('settings.system.update'),
         ]);
     }
@@ -64,6 +83,8 @@ class SystemSettingController extends Controller
         return match ($section) {
             'brand' => $this->updateBrand($request),
             'logos' => $this->updateLogos($request),
+            'annual_reports' => $this->updateAnnualReports($request),
+            default => abort(404),
         };
     }
 
@@ -121,6 +142,30 @@ class SystemSettingController extends Controller
             'logos',
             $changed ? 'Logo settings updated.' : 'No changes were made.'
         );
+    }
+
+    private function updateAnnualReports(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'year' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'starts_on' => ['required', 'date'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $year = (int) $validated['year'];
+
+        $this->annualAchievementReports->upsertReminderConfig(
+            $year,
+            $validated['starts_on'],
+            $request->boolean('is_active'),
+        );
+
+        return redirect()
+            ->route('settings.system.edit', [
+                'section' => 'annual_reports',
+                'year' => $year,
+            ])
+            ->with('success', 'Annual achievement reminder settings updated.');
     }
 
     private function redirectToSection(string $section, string $message): RedirectResponse

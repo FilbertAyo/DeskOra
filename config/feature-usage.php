@@ -158,9 +158,17 @@ return [
             'label' => 'Action needed item',
             'module' => 'Dashboard',
         ],
-        'feature.dashboard.scorecard' => [
-            'label' => 'Weekly scorecard',
+        'feature.dashboard.annual_achievement_report' => [
+            'label' => 'Annual achievement report',
             'module' => 'Dashboard',
+        ],
+        'feature.documents.annual_achievement_report' => [
+            'label' => 'Annual achievement report (weekly reports)',
+            'module' => 'Documents',
+        ],
+        'feature.management.annual_achievement_reports' => [
+            'label' => 'Annual achievement reports (executive pulse)',
+            'module' => 'Management',
         ],
         'feature.dashboard.action_tasks' => [
             'label' => 'Action tasks',

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Concerns;
 use App\Models\Document;
 use App\Models\User;
 use App\Models\WorkPeriod;
+use App\Services\AnnualAchievementReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -390,6 +391,9 @@ trait HandlesDocumentDashboard
             $weeklyReportAlreadySubmitted = $existingReport?->isSubmitted() ?? false;
         }
 
+        $annualAchievementReportService = app(AnnualAchievementReportService::class);
+        $annualReportYear = $annualAchievementReportService->resolveYear();
+
         return Inertia::render('Documents/WeeklyReports', [
             'documents' => $documents->through(fn (Document $document) => $this->documentPayload($document)),
             'periods' => WorkPeriod::orderBy('year', 'desc')->orderBy('week_number', 'desc')->get()->map(fn (WorkPeriod $period) => $this->periodPayload($period)),
@@ -410,6 +414,11 @@ trait HandlesDocumentDashboard
             'weeklyReportAlreadySubmitted' => $weeklyReportAlreadySubmitted,
             'filters' => $request->only(['period_id', 'year', 'review_status']),
             'indexUrl' => route('documents.weekly-reports'),
+            'annualAchievementReport' => [
+                'year' => $annualReportYear,
+                'years' => $annualAchievementReportService->availableYears(),
+                'downloadUrl' => route('annual-achievement-reports.self', ['year' => $annualReportYear]),
+            ],
         ]);
     }
 

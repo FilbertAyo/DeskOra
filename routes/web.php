@@ -4,6 +4,7 @@ use App\Http\Controllers\ActionLogController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AiAssistActionController;
+use App\Http\Controllers\AnnualAchievementReportController;
 use App\Http\Controllers\CommandPaletteController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
@@ -100,6 +101,21 @@ Route::middleware('auth')->group(function () {
         ->name('approval-gate.snapshot');
     Route::post('/approval-gate/remind-later', [PendingApprovalGateController::class, 'remindLater'])
         ->name('approval-gate.remind-later');
+
+    Route::prefix('annual-achievement-reports')->name('annual-achievement-reports.')->group(function () {
+        Route::get('/self', [AnnualAchievementReportController::class, 'downloadSelf'])
+            ->name('self');
+        Route::post('/remind-later', [AnnualAchievementReportController::class, 'remindLater'])
+            ->name('remind-later');
+        Route::post('/already-generated', [AnnualAchievementReportController::class, 'alreadyGenerated'])
+            ->name('already-generated');
+        Route::get('/staff', [AnnualAchievementReportController::class, 'downloadStaff'])
+            ->middleware('permission:generate staff annual achievement reports')
+            ->name('staff');
+        Route::get('/staff-options', [AnnualAchievementReportController::class, 'staffOptions'])
+            ->middleware('permission:generate staff annual achievement reports')
+            ->name('staff-options');
+    });
 
     Route::post('/ai-assistant/ask', [PortalAiAssistantController::class, 'ask'])
         ->middleware('throttle:20,1')

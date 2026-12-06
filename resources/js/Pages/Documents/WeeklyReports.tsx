@@ -1,8 +1,8 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 
 import AppLink from '@/components/shared/AppLink';
-import { Activity, EyeIcon, PencilIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Activity, EyeIcon, Loader2Icon, PencilIcon } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import AppLayout from '@/Layouts/AppLayout';
 import RowActions from '@/components/shared/RowActions';
@@ -11,7 +11,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { DocumentRow } from '@/Pages/Documents/DocumentList';
+import { downloadAnnualAchievementReport } from '@/lib/annualAchievementReport';
+import { notify } from '@/lib/notify';
 import { PageHeader, PageShell, PaginationLinks } from '@/lib/page-kit';
+import { route } from '@/lib/route';
+import type { SharedProps } from '@/types/inertia';
 
 type Period = { id: string; weekNumber: number; year: number; dateRange: string };
 
@@ -42,6 +46,11 @@ type Props = {
     returnedDocumentMap?: Record<string, unknown>;
     filters: { period_id?: string; year?: string };
     indexUrl: string;
+    annualAchievementReport?: {
+        year: number;
+        years: number[];
+        downloadUrl: string;
+    };
 };
 
 function formatDeadline(value?: string): string {
@@ -74,6 +83,7 @@ export default function WeeklyReports({
     returnedDocumentMap = {},
     filters,
     indexUrl,
+    annualAchievementReport,
 }: Props) {
     const update = (key: string, value: string) =>
         router.get(indexUrl, { ...filters, [key]: value || undefined }, { preserveState: true });
@@ -83,10 +93,79 @@ export default function WeeklyReports({
     const canCreateType = Object.prototype.hasOwnProperty.call(availableTypes, 'weekly_report');
     const currentPage = documents.current_page ?? 1;
     const perPage = documents.per_page ?? 15;
+    const isDemo = usePage<SharedProps>().props.auth.user?.isDemo === true;
+    const [annualYear, setAnnualYear] = useState(annualAchievementReport?.year ?? new Date().getFullYear());
+    const [annualGenerating, setAnnualGenerating] = useState(false);
+    const annualYears =
+        annualAchievementReport?.years?.length
+            ? annualAchievementReport.years
+            : years.length
+              ? years
+              : [annualYear];
+
+    useEffect(() => {
+        if (annualAchievementReport?.year != null) {
+            setAnnualYear(annualAchievementReport.year);
+        }
+    }, [annualAchievementReport?.year]);
 
     return (
         <PageShell>
             <PageHeader title="Weekly Reports" description="Home › Documents › Weekly Reports" />
+
+            {annualAchievementReport && !isDemo && (
+                <Card className="shadow-none" data-feature="feature.documents.annual_achievement_report">
+                    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+                        <div>
+                            <CardTitle className="text-base">Annual Achievement Report</CardTitle>
+                            <p className="text-muted-foreground mt-1 text-sm">
+                                Download a consolidated PDF of your submitted weekly achievements.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <select
+                                className="border-input bg-background h-9 min-w-[8rem] rounded-md border px-3 text-sm"
+                                value={String(annualYear)}
+                                disabled={annualGenerating}
+                                onChange={(event) => setAnnualYear(Number(event.target.value))}
+                            >
+                                {annualYears.map((year) => (
+                                    <option key={year} value={String(year)}>
+                                        {year}
+                                    </option>
+                                ))}
+                            </select>
+                            <Button
+                                type="button"
+                                disabled={annualGenerating}
+                                onClick={async () => {
+                                    setAnnualGenerating(true);
+                                    try {
+                                        await downloadAnnualAchievementReport(
+                                            route('annual-achievement-reports.self', { year: annualYear }),
+                                        );
+                                        notify('success', 'Annual Achievement Report downloaded.');
+                                    } catch {
+                                        notify('error', 'Could not generate the report. Please try again.');
+                                    } finally {
+                                        setAnnualGenerating(false);
+                                    }
+                                }}
+                            >
+                                {annualGenerating ? <Loader2Icon className="animate-spin" /> : null}
+                                {annualGenerating ? 'Generating…' : 'Generate Annual Report'}
+                            </Button>
+                        </div>
+                    </CardHeader>
+                    {annualGenerating && (
+                        <CardContent>
+                            <p className="text-muted-foreground text-sm">
+                                Please do not close this window until generation is complete.
+                            </p>
+                        </CardContent>
+                    )}
+                </Card>
+            )}
 
             <Card className="shadow-none">
                 <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">

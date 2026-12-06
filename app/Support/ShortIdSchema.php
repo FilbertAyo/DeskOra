@@ -47,6 +47,8 @@ final class ShortIdSchema
             'meeting_minutes',
             'official_letters',
             'weekly_work_logs',
+            'annual_achievement_reminder_configs',
+            'annual_achievement_report_responses',
         ];
     }
 
@@ -74,6 +76,7 @@ final class ShortIdSchema
             ['deposits', 'department_id'],
             ['organization_reports', 'uploaded_by'],
             ['sessions', 'user_id'],
+            ['annual_achievement_report_responses', 'user_id'],
             ['sub_department_user', 'user_id'],
             ['sub_department_user', 'sub_department_id'],
             ['document_user_shares', 'weekly_plan_id'],

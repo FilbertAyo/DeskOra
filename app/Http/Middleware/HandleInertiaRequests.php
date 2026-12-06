@@ -7,6 +7,7 @@ use App\Models\AnonymousFeedback;
 use App\Models\User;
 use App\Models\WorkPeriod;
 use App\Services\ActionLogProgressService;
+use App\Services\AnnualAchievementReportService;
 use App\Services\PendingApprovalGate;
 use App\Services\StaffAppreciationService;
 use App\Services\SystemSettingService;
@@ -72,13 +73,14 @@ class HandleInertiaRequests extends Middleware
                 'approvalGate' => null,
                 'nomination' => null,
                 'actionLogReminder' => null,
+                'annualAchievementReminder' => null,
                 'anonymousFeedback' => null,
             ],
         ];
     }
 
     /**
-     * @return array{demo: bool, approvalGate: array<string, mixed>|null, nomination: array{periodId: string, label: string}|null, actionLogReminder: array<string, mixed>|null, anonymousFeedback: array{count: int, hideOnCurrentPage: bool}|null}
+     * @return array{demo: bool, approvalGate: array<string, mixed>|null, nomination: array{periodId: string, label: string}|null, actionLogReminder: array<string, mixed>|null, annualAchievementReminder: array{year: int, startsOn: string, downloadUrl: string}|null, anonymousFeedback: array{count: int, hideOnCurrentPage: bool}|null}
      */
     private function overlays(Request $request, User $user): array
     {
@@ -86,6 +88,7 @@ class HandleInertiaRequests extends Middleware
         $approvalGate = null;
         $nomination = null;
         $actionLogReminder = null;
+        $annualAchievementReminder = null;
         $anonymousFeedback = null;
 
         if (($user->status ?? '') === 'active' && ! $demo && $request->hasSession()) {
@@ -124,6 +127,10 @@ class HandleInertiaRequests extends Middleware
                     $actionLogReminder = app(ActionLogProgressService::class)->reminderPayload($user);
                 }
             }
+
+            // Always share when eligible so local snooze of higher overlays can reveal this next.
+            $annualAchievementReminder = app(AnnualAchievementReportService::class)
+                ->shouldShowReminder($user);
         }
 
         if (
@@ -150,6 +157,7 @@ class HandleInertiaRequests extends Middleware
             'approvalGate' => $approvalGate,
             'nomination' => $nomination,
             'actionLogReminder' => $actionLogReminder,
+            'annualAchievementReminder' => $annualAchievementReminder,
             'anonymousFeedback' => $anonymousFeedback,
         ];
     }

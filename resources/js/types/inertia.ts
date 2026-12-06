@@ -91,6 +91,11 @@ export type SharedProps = {
             tasks: Array<{ task: string; progress: string }>;
             boardUrl: string;
         } | null;
+        annualAchievementReminder: {
+            year: number;
+            startsOn: string;
+            downloadUrl: string;
+        } | null;
         anonymousFeedback: { count: number; hideOnCurrentPage: boolean } | null;
     };
 };

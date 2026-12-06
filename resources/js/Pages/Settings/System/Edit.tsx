@@ -1,5 +1,5 @@
 import { useForm, router } from '@inertiajs/react';
-import { ImageIcon, Type } from 'lucide-react';
+import { CalendarDaysIcon, ImageIcon, Type } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 
 import AppLayout from '@/Layouts/AppLayout';
@@ -13,7 +13,7 @@ import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 import { route } from '@/lib/route';
 
-type SectionId = 'brand' | 'logos';
+type SectionId = 'brand' | 'logos' | 'annual_reports';
 
 type SectionMeta = {
     id: SectionId;
@@ -37,12 +37,19 @@ type Props = {
         formsLogoUrl: string;
         usingDefaultFormsLogo: boolean;
     };
+    annualReports: {
+        year: number;
+        years: number[];
+        startsOn: string;
+        isActive: boolean;
+    };
     updateUrl: string;
 };
 
 const SECTION_ICONS: Record<SectionId, ComponentType<{ className?: string }>> = {
     brand: Type,
     logos: ImageIcon,
+    annual_reports: CalendarDaysIcon,
 };
 
 function BrandPanel({
@@ -309,7 +316,110 @@ function LogosPanel({
     );
 }
 
-function renderSection(section: SectionId, props: Pick<Props, 'brand' | 'logos' | 'updateUrl'>): ReactNode {
+function AnnualReportsPanel({
+    year,
+    years,
+    startsOn,
+    isActive,
+    updateUrl,
+}: {
+    year: number;
+    years: number[];
+    startsOn: string;
+    isActive: boolean;
+    updateUrl: string;
+}) {
+    const yearOptions = years.includes(year) ? years : [year, ...years].sort((a, b) => b - a);
+
+    const form = useForm({
+        section: 'annual_reports' as const,
+        year,
+        starts_on: startsOn,
+        is_active: isActive,
+    });
+
+    return (
+        <Card className="shadow-none">
+            <CardHeader>
+                <CardTitle>Annual Achievement Report reminder</CardTitle>
+                <CardDescription>
+                    Configure when staff start seeing the login reminder for a given working year.
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                <form
+                    className="max-w-lg space-y-6"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        form.put(updateUrl, {
+                            preserveScroll: true,
+                            onSuccess: () => notify('success', 'Annual achievement reminder settings updated.'),
+                        });
+                    }}
+                >
+                    <div className="space-y-2">
+                        <Label htmlFor="annual_year">Working year</Label>
+                        <select
+                            id="annual_year"
+                            className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+                            value={String(form.data.year)}
+                            onChange={(event) => {
+                                const nextYear = Number(event.target.value);
+                                router.get(
+                                    route('settings.system.edit'),
+                                    { section: 'annual_reports', year: nextYear },
+                                    { preserveScroll: true, preserveState: false, replace: true },
+                                );
+                            }}
+                        >
+                            {yearOptions.map((optionYear) => (
+                                <option key={optionYear} value={String(optionYear)}>
+                                    {optionYear}
+                                </option>
+                            ))}
+                        </select>
+                        <p className="text-muted-foreground text-xs">
+                            Each year keeps its own reminder date and activation state.
+                        </p>
+                        {form.errors.year && <p className="text-destructive text-sm">{form.errors.year}</p>}
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="starts_on">Reminder start date</Label>
+                        <Input
+                            id="starts_on"
+                            type="date"
+                            value={form.data.starts_on}
+                            onChange={(event) => form.setData('starts_on', event.target.value)}
+                        />
+                        <p className="text-muted-foreground text-xs">
+                            Staff see the reminder when they log in on or after this date.
+                        </p>
+                        {form.errors.starts_on && <p className="text-destructive text-sm">{form.errors.starts_on}</p>}
+                    </div>
+
+                    <label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                            checked={form.data.is_active}
+                            onCheckedChange={(checked) => form.setData('is_active', checked === true)}
+                        />
+                        Reminder is active for this year
+                    </label>
+                    {form.errors.is_active && <p className="text-destructive text-sm">{form.errors.is_active}</p>}
+
+                    <Button type="submit" disabled={form.processing} loading={form.processing}>
+                        Save annual report settings
+                    </Button>
+                </form>
+            </CardContent>
+        </Card>
+    );
+}
+
+function renderSection(
+    section: SectionId,
+    props: Pick<Props, 'brand' | 'logos' | 'annualReports' | 'updateUrl'>,
+): ReactNode {
     switch (section) {
         case 'brand':
             return (
@@ -332,6 +442,17 @@ function renderSection(section: SectionId, props: Pick<Props, 'brand' | 'logos' 
                     updateUrl={props.updateUrl}
                 />
             );
+        case 'annual_reports':
+            return (
+                <AnnualReportsPanel
+                    key={props.annualReports.year}
+                    year={props.annualReports.year}
+                    years={props.annualReports.years}
+                    startsOn={props.annualReports.startsOn}
+                    isActive={props.annualReports.isActive}
+                    updateUrl={props.updateUrl}
+                />
+            );
         default: {
             const _exhaustive: never = section;
             return _exhaustive;
@@ -339,7 +460,7 @@ function renderSection(section: SectionId, props: Pick<Props, 'brand' | 'logos' 
     }
 }
 
-export default function SystemEdit({ section, sections, brand, logos, updateUrl }: Props) {
+export default function SystemEdit({ section, sections, brand, logos, annualReports, updateUrl }: Props) {
     const goToSection = (id: SectionId) => {
         router.get(route('settings.system.edit'), { section: id }, { preserveState: true, preserveScroll: true, replace: true });
     };
@@ -355,14 +476,14 @@ export default function SystemEdit({ section, sections, brand, logos, updateUrl 
                 <nav aria-label="System settings" className="lg:sticky lg:top-20 lg:self-start">
                     <ul className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
                         {sections.map((item) => {
-                            const Icon = SECTION_ICONS[item.id];
+                            const Icon = SECTION_ICONS[item.id as SectionId] ?? Type;
                             const active = section === item.id;
 
                             return (
                                 <li key={item.id} className="min-w-0 shrink-0 lg:w-full">
                                     <button
                                         type="button"
-                                        onClick={() => goToSection(item.id)}
+                                        onClick={() => goToSection(item.id as SectionId)}
                                         className={cn(
                                             'flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors',
                                             active
@@ -382,7 +503,7 @@ export default function SystemEdit({ section, sections, brand, logos, updateUrl 
                     </ul>
                 </nav>
 
-                <div className="min-w-0">{renderSection(section, { brand, logos, updateUrl })}</div>
+                <div className="min-w-0">{renderSection(section, { brand, logos, annualReports, updateUrl })}</div>
             </div>
         </div>
     );

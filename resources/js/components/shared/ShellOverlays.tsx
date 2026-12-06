@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { downloadAnnualAchievementReport, postAnnualAchievementJson } from '@/lib/annualAchievementReport';
 import { route } from '@/lib/route';
 import { notify } from '@/lib/notify';
 import type { SharedProps } from '@/types/inertia';
@@ -31,6 +32,7 @@ type Colleague = {
 const APPROVAL_GATE_SNOOZE_PREFIX = 'deskora.approval_gate.snoozed.';
 const ACTION_LOG_SNOOZE_PREFIX = 'deskora.action_log.snoozed.';
 const NOMINATION_SNOOZE_PREFIX = 'deskora.appreciation.snoozed.';
+const ANNUAL_ACHIEVEMENT_SNOOZE_PREFIX = 'deskora.annual_achievement.snoozed.';
 
 function csrfToken(): string {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
@@ -118,6 +120,49 @@ function markActionLogLocallySnoozed(
 
 function markApprovalGateLocallySnoozed(userId: string | number | null | undefined): void {
     const key = approvalGateSnoozeKey(userId);
+    if (!key) {
+        return;
+    }
+
+    try {
+        window.sessionStorage.setItem(key, '1');
+    } catch {
+        // Ignore private-mode / storage quota failures; server snooze still applies.
+    }
+}
+
+function annualAchievementSnoozeKey(
+    userId: string | number | null | undefined,
+    year: number | string | null | undefined,
+): string | null {
+    if (userId === null || userId === undefined || String(userId) === '' || year == null) {
+        return null;
+    }
+
+    return `${ANNUAL_ACHIEVEMENT_SNOOZE_PREFIX}${String(userId)}.${String(year)}`;
+}
+
+function isAnnualAchievementLocallySnoozed(
+    userId: string | number | null | undefined,
+    year: number | string | null | undefined,
+): boolean {
+    const key = annualAchievementSnoozeKey(userId, year);
+    if (!key) {
+        return false;
+    }
+
+    try {
+        return window.sessionStorage.getItem(key) === '1';
+    } catch {
+        return false;
+    }
+}
+
+function markAnnualAchievementLocallySnoozed(
+    userId: string | number | null | undefined,
+    year: number | string | null | undefined,
+): void {
+    const key = annualAchievementSnoozeKey(userId, year);
     if (!key) {
         return;
     }
@@ -276,21 +321,43 @@ export default function ShellOverlays() {
             (overlays.nomination === null || nominationLocallySnoozed) &&
             !gateLocallySnoozed,
     );
-    const [pendingAction, setPendingAction] = useState<'snooze' | 'skip' | 'later' | 'nominate' | 'log' | null>(null);
+    const annualReminder = overlays.annualAchievementReminder;
+    const annualLocallySnoozed = isAnnualAchievementLocallySnoozed(userId, annualReminder?.year);
+    const [annualOpen, setAnnualOpen] = useState(
+        annualReminder !== null &&
+            !annualLocallySnoozed &&
+            overlays.approvalGate === null &&
+            (overlays.nomination === null || nominationLocallySnoozed) &&
+            (reminder === null || reminderLocallySnoozed) &&
+            !gateLocallySnoozed,
+    );
+    const [annualGenerating, setAnnualGenerating] = useState(false);
+    const [pendingAction, setPendingAction] = useState<
+        'snooze' | 'skip' | 'later' | 'nominate' | 'log' | 'annual-later' | 'annual-done' | 'annual-yes' | null
+    >(null);
 
     useEffect(() => {
         const snoozed = isApprovalGateLocallySnoozed(userId);
         const nominationSnoozed = isNominationLocallySnoozed(userId, overlays.nomination?.periodId);
         const reminderSnoozed = isActionLogLocallySnoozed(userId, overlays.actionLogReminder?.week, overlays.actionLogReminder?.year);
+        const annualSnoozed = isAnnualAchievementLocallySnoozed(userId, overlays.annualAchievementReminder?.year);
+        const actionLogShowing =
+            overlays.actionLogReminder !== null &&
+            !reminderSnoozed &&
+            (overlays.approvalGate === null || snoozed) &&
+            (overlays.nomination === null || nominationSnoozed);
+
         setGateOpen(overlays.approvalGate !== null && !snoozed);
         setNominationOpen(overlays.approvalGate === null && !snoozed && overlays.nomination !== null && !nominationSnoozed);
-        setReminderOpen(
-            overlays.actionLogReminder !== null &&
-                !reminderSnoozed &&
+        setReminderOpen(actionLogShowing);
+        setAnnualOpen(
+            overlays.annualAchievementReminder !== null &&
+                !annualSnoozed &&
                 (overlays.approvalGate === null || snoozed) &&
-                (overlays.nomination === null || nominationSnoozed),
+                (overlays.nomination === null || nominationSnoozed) &&
+                !actionLogShowing,
         );
-    }, [overlays.approvalGate, overlays.nomination, overlays.actionLogReminder, userId]);
+    }, [overlays.approvalGate, overlays.nomination, overlays.actionLogReminder, overlays.annualAchievementReminder, userId]);
 
     useEffect(() => {
         if (!nominationOpen || query.trim() === '') {
@@ -314,6 +381,22 @@ export default function ShellOverlays() {
         return () => window.clearTimeout(timer);
     }, [nominationOpen, query]);
 
+    const revealAnnualIfReady = () => {
+        if (!annualReminder || isAnnualAchievementLocallySnoozed(userId, annualReminder.year)) {
+            return;
+        }
+
+        const gateBlocking = overlays.approvalGate !== null && !isApprovalGateLocallySnoozed(userId);
+        const nominationBlocking =
+            overlays.nomination !== null && !isNominationLocallySnoozed(userId, nominationPeriodId);
+        const actionLogBlocking =
+            reminder !== null && !isActionLogLocallySnoozed(userId, reminder.week, reminder.year);
+
+        if (!gateBlocking && !nominationBlocking && !actionLogBlocking) {
+            setAnnualOpen(true);
+        }
+    };
+
     const snoozeGate = () => {
         // Persist immediately so navigation/refresh cannot reopen this session's prompt.
         markApprovalGateLocallySnoozed(userId);
@@ -322,6 +405,7 @@ export default function ShellOverlays() {
         // Local snooze already closed the dialog; sync server quietly so CSRF noise never blocks staff.
         void postJson(route('approval-gate.remind-later')).finally(() => {
             setPendingAction(null);
+            revealAnnualIfReady();
         });
     };
 
@@ -332,6 +416,7 @@ export default function ShellOverlays() {
         setPendingAction(action);
         void postJson(url).finally(() => {
             setPendingAction(null);
+            revealAnnualIfReady();
         });
     };
 
@@ -347,6 +432,7 @@ export default function ShellOverlays() {
             if (result.ok && result.body.ok) {
                 markNominationLocallySnoozed(userId, nominationPeriodId);
                 setNominationOpen(false);
+                revealAnnualIfReady();
 
                 return;
             }
@@ -361,6 +447,7 @@ export default function ShellOverlays() {
         setPendingAction('log');
         void postJson(route('action-logs.remind-later')).finally(() => {
             setPendingAction(null);
+            revealAnnualIfReady();
         });
     };
 
@@ -573,6 +660,108 @@ export default function ShellOverlays() {
                             <Button render={<AppLink href={reminder.boardUrl} />}>Update on the board</Button>
                         )}
                     </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={annualOpen}
+                onOpenChange={(open) => {
+                    if (open) {
+                        setAnnualOpen(true);
+                    }
+                }}
+                disablePointerDismissal
+            >
+                <DialogContent className="sm:max-w-lg" showCloseButton={false}>
+                    <DialogHeader>
+                        <DialogTitle>Annual Achievement Report</DialogTitle>
+                        <DialogDescription>
+                            Would you like to generate your Annual Achievement Report for {annualReminder?.year}?
+                        </DialogDescription>
+                    </DialogHeader>
+                    {annualGenerating ? (
+                        <div className="flex flex-col items-center gap-3 py-4 text-center">
+                            <Loader2Icon className="text-muted-foreground size-8 animate-spin" />
+                            <p className="text-sm font-medium">Generating your report…</p>
+                            <p className="text-muted-foreground text-sm">
+                                Please do not close this window until generation is complete.
+                            </p>
+                        </div>
+                    ) : (
+                        <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+                            <Button
+                                type="button"
+                                data-feature="feature.dashboard.annual_achievement_report"
+                                disabled={pendingAction !== null}
+                                onClick={async () => {
+                                    if (!annualReminder) {
+                                        return;
+                                    }
+                                    setPendingAction('annual-yes');
+                                    setAnnualGenerating(true);
+                                    try {
+                                        await downloadAnnualAchievementReport(annualReminder.downloadUrl);
+                                        markAnnualAchievementLocallySnoozed(userId, annualReminder.year);
+                                        setAnnualOpen(false);
+                                        notify('success', 'Annual Achievement Report downloaded.');
+                                    } catch {
+                                        notify('error', 'Could not generate the report. Please try again.');
+                                    } finally {
+                                        setAnnualGenerating(false);
+                                        setPendingAction(null);
+                                    }
+                                }}
+                            >
+                                {pendingAction === 'annual-yes' ? <Loader2Icon className="animate-spin" /> : null}
+                                Yes, Generate Report
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={pendingAction !== null}
+                                onClick={async () => {
+                                    if (!annualReminder) {
+                                        return;
+                                    }
+                                    setPendingAction('annual-later');
+                                    markAnnualAchievementLocallySnoozed(userId, annualReminder.year);
+                                    setAnnualOpen(false);
+                                    void postAnnualAchievementJson(route('annual-achievement-reports.remind-later'), {
+                                        year: annualReminder.year,
+                                    }).finally(() => setPendingAction(null));
+                                }}
+                            >
+                                {pendingAction === 'annual-later' ? <Loader2Icon className="animate-spin" /> : null}
+                                No, Maybe Later
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={pendingAction !== null}
+                                onClick={async () => {
+                                    if (!annualReminder) {
+                                        return;
+                                    }
+                                    setPendingAction('annual-done');
+                                    const ok = await postAnnualAchievementJson(
+                                        route('annual-achievement-reports.already-generated'),
+                                        { year: annualReminder.year },
+                                    );
+                                    if (!ok) {
+                                        notify('error', 'Could not save your response. Please try again.');
+                                        setPendingAction(null);
+                                        return;
+                                    }
+                                    markAnnualAchievementLocallySnoozed(userId, annualReminder.year);
+                                    setAnnualOpen(false);
+                                    setPendingAction(null);
+                                }}
+                            >
+                                {pendingAction === 'annual-done' ? <Loader2Icon className="animate-spin" /> : null}
+                                I&apos;ve Already Generated
+                            </Button>
+                        </DialogFooter>
+                    )}
                 </DialogContent>
             </Dialog>
         </>

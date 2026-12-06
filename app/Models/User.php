@@ -70,6 +70,11 @@ class User extends Authenticatable
         return $query->where('status', 'active');
     }
 
+    public function weeklyReports()
+    {
+        return $this->hasMany(WeeklyReport::class);
+    }
+
     public function department()
     {
         return $this->belongsTo(Department::class);

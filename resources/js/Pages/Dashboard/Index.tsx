@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 
 import AppLink from '@/components/shared/AppLink';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -20,9 +20,13 @@ import {
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
+import { downloadAnnualAchievementReport } from '@/lib/annualAchievementReport';
 import { saveOfflineWorkLog } from '@/lib/offline-work-logs';
 import { notify } from '@/lib/notify';
+import { route } from '@/lib/route';
 import { cn } from '@/lib/utils';
+import type { SharedProps } from '@/types/inertia';
+import { Loader2Icon } from 'lucide-react';
 
 type Greeting = { salutation: string; firstName: string; message: string };
 
@@ -108,14 +112,10 @@ type Collaboration = {
 
 type ApprovalAction = { label: string; count: number; url: string };
 
-type Scorecard = {
-    week: number | string;
-    planSubmitted: boolean;
-    reportSubmitted: boolean;
-    workLogDays: number;
-    workLogExpectedDays: number;
-    openActions: number;
-    carryOvers: number;
+type AnnualAchievementReport = {
+    year: number;
+    years: number[];
+    downloadUrl: string;
 };
 
 type PageProps = {
@@ -132,7 +132,7 @@ type PageProps = {
     today: { day: string; showTasks: boolean; tasks: TodayTask[] };
     collaboration: Collaboration[];
     actions: ApprovalAction[];
-    scorecard: Scorecard | null;
+    annualAchievementReport: AnnualAchievementReport;
 };
 
 function averageScore(values: Array<number | null>): number | null {
@@ -202,13 +202,20 @@ export default function DashboardIndex({
     today,
     collaboration,
     actions,
-    scorecard,
+    annualAchievementReport,
 }: PageProps) {
     const [logOpen, setLogOpen] = useState(false);
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [matrixOpen, setMatrixOpen] = useState(false);
     const [matrixHtml, setMatrixHtml] = useState<string | null>(null);
     const [matrixError, setMatrixError] = useState(false);
+    const isDemo = usePage<SharedProps>().props.auth.user?.isDemo === true;
+    const [annualYear, setAnnualYear] = useState(annualAchievementReport.year);
+    const [annualGenerating, setAnnualGenerating] = useState(false);
+
+    useEffect(() => {
+        setAnnualYear(annualAchievementReport.year);
+    }, [annualAchievementReport.year]);
 
     const logForm = useForm({
         period_id: workLog.periodId ?? '',
@@ -565,24 +572,53 @@ export default function DashboardIndex({
                         </CardContent>
                     </Card>
 
-                    {scorecard && (
-                        <Card data-feature="feature.dashboard.scorecard">
+                    {!isDemo && (
+                        <Card data-feature="feature.dashboard.annual_achievement_report">
                             <CardHeader>
-                                <CardTitle>Weekly scorecard</CardTitle>
+                                <CardTitle>Annual Achievement Report</CardTitle>
                                 <CardAction>
-                                    <span className="text-muted-foreground text-sm">W{scorecard.week}</span>
+                                    <span className="text-muted-foreground text-sm">{annualYear}</span>
                                 </CardAction>
                             </CardHeader>
-                            <CardContent className="grid grid-cols-2 gap-2 text-center">
-                                <Score label="Plan submitted" value={scorecard.planSubmitted ? 'Yes' : 'No'} />
-                                <Score label="Report submitted" value={scorecard.reportSubmitted ? 'Yes' : 'No'} />
-                                <Score label="Log days" value={`${scorecard.workLogDays}/${scorecard.workLogExpectedDays}`} />
-                                <Score label="Open actions" value={String(scorecard.openActions)} />
-                                {scorecard.carryOvers > 0 && (
-                                    <p className="text-muted-foreground col-span-2 text-left text-sm">
-                                        {plural(scorecard.carryOvers, 'activity')} marked to carry over.
-                                    </p>
+                            <CardContent className="space-y-3">
+                                <p className="text-muted-foreground text-sm">
+                                    Consolidate your submitted weekly achievements into one PDF for the selected year.
+                                </p>
+                                {annualAchievementReport.years.length > 1 && (
+                                    <select
+                                        className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                        value={String(annualYear)}
+                                        onChange={(event) => setAnnualYear(Number(event.target.value))}
+                                        disabled={annualGenerating}
+                                    >
+                                        {annualAchievementReport.years.map((year) => (
+                                            <option key={year} value={String(year)}>
+                                                {year}
+                                            </option>
+                                        ))}
+                                    </select>
                                 )}
+                                <Button
+                                    type="button"
+                                    className="w-full"
+                                    disabled={annualGenerating}
+                                    onClick={async () => {
+                                        setAnnualGenerating(true);
+                                        try {
+                                            await downloadAnnualAchievementReport(
+                                                route('annual-achievement-reports.self', { year: annualYear }),
+                                            );
+                                            notify('success', 'Annual Achievement Report downloaded.');
+                                        } catch {
+                                            notify('error', 'Could not generate the report. Please try again.');
+                                        } finally {
+                                            setAnnualGenerating(false);
+                                        }
+                                    }}
+                                >
+                                    {annualGenerating ? <Loader2Icon className="animate-spin" /> : null}
+                                    {annualGenerating ? 'Generating… do not close' : 'Generate & Download PDF'}
+                                </Button>
                             </CardContent>
                         </Card>
                     )}
@@ -759,15 +795,6 @@ function Stat({ label, value, children }: { label: string; value: number; childr
             </CardHeader>
             {children && <CardContent>{children}</CardContent>}
         </Card>
-    );
-}
-
-function Score({ label, value }: { label: string; value: string }) {
-    return (
-        <div className="rounded-lg border px-2 py-2">
-            <div className="font-medium">{value}</div>
-            <div className="text-muted-foreground text-xs">{label}</div>
-        </div>
     );
 }
 

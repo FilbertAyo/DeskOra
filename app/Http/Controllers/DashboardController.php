@@ -13,6 +13,7 @@ use App\Models\WeeklyWorkLog;
 use App\Models\WorkPeriod;
 use App\Models\YearPlan;
 use App\Models\YearPlanActivity;
+use App\Services\AnnualAchievementReportService;
 use App\Services\Documents\WeeklyBudgetReviewService;
 use App\Services\GreetingService;
 use App\Services\MonthlyPerformanceService;
@@ -39,6 +40,7 @@ class DashboardController extends Controller
         private readonly WeeklyBudgetReviewService $weeklyBudgetReviewService,
         private readonly WeeklyScorecardService $weeklyScorecardService,
         private readonly MonthlyPerformanceService $monthlyPerformanceService,
+        private readonly AnnualAchievementReportService $annualAchievementReportService,
     ) {}
 
     public function redirect(): Response
@@ -370,7 +372,7 @@ class DashboardController extends Controller
             $reportGrace = $this->gracePayload($windows->graceReportEntries($user), Document::TYPE_WEEKLY_REPORT);
         }
 
-        $scorePeriod = $scorecard['period'] ?? null;
+        $annualYear = $this->annualAchievementReportService->resolveYear();
 
         return [
             'greeting' => app(GreetingService::class)->forUser($user),
@@ -446,15 +448,11 @@ class DashboardController extends Controller
                 ];
             })->values()->all(),
             'actions' => $approvalActions,
-            'scorecard' => $scorePeriod ? [
-                'week' => $scorePeriod->week_number,
-                'planSubmitted' => (bool) ($scorecard['plan_submitted'] ?? false),
-                'reportSubmitted' => (bool) ($scorecard['report_submitted'] ?? false),
-                'workLogDays' => (int) ($scorecard['work_log_days'] ?? 0),
-                'workLogExpectedDays' => (int) ($scorecard['work_log_expected_days'] ?? 0),
-                'openActions' => (int) ($scorecard['open_actions'] ?? 0),
-                'carryOvers' => (int) ($scorecard['carry_overs'] ?? 0),
-            ] : null,
+            'annualAchievementReport' => [
+                'year' => $annualYear,
+                'years' => $this->annualAchievementReportService->availableYears(),
+                'downloadUrl' => route('annual-achievement-reports.self', ['year' => $annualYear]),
+            ],
         ];
     }
 

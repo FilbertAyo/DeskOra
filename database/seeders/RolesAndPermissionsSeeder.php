@@ -115,6 +115,9 @@ class RolesAndPermissionsSeeder extends Seeder
             // Management task assignment
             'task assignment',
 
+            // Annual achievement reports (management)
+            'generate staff annual achievement reports',
+
             // Meeting minutes permissions
             'manage minutes',
 
@@ -191,6 +194,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'approve documents',
             'view all documents',
             'task assignment',
+            'generate staff annual achievement reports',
         ];
         $staffPermissions = [
             'create weekly plan',

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AnnualAchievementReminderConfig;
+use App\Services\AnnualAchievementReportService;
 use App\Services\ExecutivePulseService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -14,6 +16,7 @@ class ExecutivePulseController extends Controller
 {
     public function __construct(
         private readonly ExecutivePulseService $pulse,
+        private readonly AnnualAchievementReportService $annualAchievementReports,
     ) {}
 
     public function index(Request $request): InertiaResponse
@@ -26,10 +29,22 @@ class ExecutivePulseController extends Controller
 
         $snapshot['generated_at'] = $snapshot['generated_at']->format('d M Y, H:i');
 
+        $canGenerateAnnual = $user->can(AnnualAchievementReminderConfig::PERMISSION_GENERATE_STAFF);
+        $annualYear = $this->annualAchievementReports->resolveYear();
+
         return Inertia::render('ExecutivePulse/Index', [
             'snapshot' => $snapshot,
             'downloadUrl' => route('executive-pulse.download'),
             'approvalsUrl' => route('petty.list'),
+            'canGenerateAnnualAchievementReports' => $canGenerateAnnual,
+            'annualAchievementReport' => $canGenerateAnnual
+                ? [
+                    'year' => $annualYear,
+                    'years' => $this->annualAchievementReports->availableYears(),
+                    'staffOptionsUrl' => route('annual-achievement-reports.staff-options'),
+                    'downloadUrl' => route('annual-achievement-reports.staff'),
+                ]
+                : null,
         ]);
     }
 
