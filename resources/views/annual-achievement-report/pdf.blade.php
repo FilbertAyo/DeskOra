@@ -5,7 +5,7 @@
     <style>
         @page {
             size: A4 portrait;
-            margin: 12mm;
+            margin: 22mm 12mm 12mm 12mm;
         }
 
         body {
@@ -16,14 +16,19 @@
             text-align: justify;
         }
 
-        .logo-wrap {
+        /* DomPDF repeats position:fixed elements on every page. */
+        .page-logo {
+            position: fixed;
+            top: -16mm;
+            left: 0;
+            right: 0;
+            height: 14mm;
             text-align: center;
-            margin: 0 0 10px 0;
         }
 
-        .logo-wrap img {
-            max-height: 42px;
-            max-width: 140px;
+        .page-logo img {
+            max-height: 36px;
+            max-width: 130px;
         }
 
         h1 {
@@ -117,7 +122,7 @@
 </head>
 <body>
     @if(!empty($logoAbsolutePath) && is_file($logoAbsolutePath))
-        <div class="logo-wrap">
+        <div class="page-logo">
             <img src="{{ $logoAbsolutePath }}" alt="Logo">
         </div>
     @endif
