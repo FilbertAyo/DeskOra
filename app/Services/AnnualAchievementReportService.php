@@ -84,6 +84,7 @@ class AnnualAchievementReportService
             'weeks' => $weeks,
             'generatedAt' => now(),
             'departmentName' => $user->department?->name,
+            'logoAbsolutePath' => app(SystemSettingService::class)->formsLogoAbsolutePath(),
         ])->setPaper('a4', 'portrait');
 
         $safeName = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $user->name) ?: 'staff';

@@ -16,6 +16,16 @@
             text-align: justify;
         }
 
+        .logo-wrap {
+            text-align: center;
+            margin: 0 0 10px 0;
+        }
+
+        .logo-wrap img {
+            max-height: 42px;
+            max-width: 140px;
+        }
+
         h1 {
             margin: 0 0 4px 0;
             text-align: center;
@@ -79,9 +89,17 @@
             background: #f5f5f5;
         }
 
+        table.achievements th.num,
         table.achievements td.num {
-            width: 8%;
+            width: 6%;
             text-align: center;
+            padding-left: 2px;
+            padding-right: 2px;
+        }
+
+        table.achievements th.achievement,
+        table.achievements td.achievement {
+            width: 94%;
         }
 
         .empty {
@@ -98,6 +116,12 @@
     </style>
 </head>
 <body>
+    @if(!empty($logoAbsolutePath) && is_file($logoAbsolutePath))
+        <div class="logo-wrap">
+            <img src="{{ $logoAbsolutePath }}" alt="Logo">
+        </div>
+    @endif
+
     <h1>Annual Achievement Report</h1>
     <p class="doc-subtitle">{{ $year }}</p>
 
@@ -146,17 +170,21 @@
                 @endif
             </div>
             <table class="achievements">
+                <colgroup>
+                    <col style="width: 6%;">
+                    <col style="width: 94%;">
+                </colgroup>
                 <thead>
                     <tr>
-                        <th class="num">No.</th>
-                        <th>Achievement</th>
+                        <th class="num" style="width: 6%;">No.</th>
+                        <th class="achievement" style="width: 94%;">Achievement</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach($week['achievements'] as $index => $achievement)
                         <tr>
-                            <td class="num">{{ $index + 1 }}</td>
-                            <td>{{ $achievement }}</td>
+                            <td class="num" style="width: 6%;">{{ $index + 1 }}</td>
+                            <td class="achievement">{{ $achievement }}</td>
                         </tr>
                     @endforeach
                 </tbody>
