@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { downloadAnnualAchievementReport } from '@/lib/annualAchievementReport';
 import { notify } from '@/lib/notify';
 import { route } from '@/lib/route';
+import { cn } from '@/lib/utils';
 import { Loader2Icon } from 'lucide-react';
 
 type Metric = { percent: number; submitted: number; owing: number; period_label: string };
@@ -52,6 +53,8 @@ export default function ExecutivePulseIndex({
     canGenerateAnnualAchievementReports?: boolean;
     annualAchievementReport?: AnnualAchievementReportProps | null;
 }) {
+    const showAnnual = canGenerateAnnualAchievementReports && annualAchievementReport !== null;
+
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -79,8 +82,13 @@ export default function ExecutivePulseIndex({
                     {snapshot.action_tasks.overdue} overdue · {snapshot.action_tasks.needs_update} need update
                 </MetricCard>
             </div>
-            <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-                <Card>
+            <div
+                className={cn(
+                    'grid gap-6',
+                    showAnnual ? 'lg:grid-cols-3' : 'lg:grid-cols-2',
+                )}
+            >
+                <Card className="min-w-0">
                     <CardHeader>
                         <CardTitle>Highlights &amp; blockers</CardTitle>
                     </CardHeader>
@@ -92,7 +100,7 @@ export default function ExecutivePulseIndex({
                         </ul>
                     </CardContent>
                 </Card>
-                <Card>
+                <Card className="min-w-0">
                     <CardHeader>
                         <CardTitle>Deadlines</CardTitle>
                     </CardHeader>
@@ -110,11 +118,10 @@ export default function ExecutivePulseIndex({
                         )}
                     </CardContent>
                 </Card>
+                {showAnnual && annualAchievementReport && (
+                    <AnnualAchievementReportsSection config={annualAchievementReport} />
+                )}
             </div>
-
-            {canGenerateAnnualAchievementReports && annualAchievementReport && (
-                <AnnualAchievementReportsSection config={annualAchievementReport} />
-            )}
         </div>
     );
 }
@@ -184,110 +191,109 @@ function AnnualAchievementReportsSection({ config }: { config: AnnualAchievement
     }, [staffPool, query]);
 
     return (
-        <Card data-feature="feature.management.annual_achievement_reports">
+        <Card className="min-w-0" data-feature="feature.management.annual_achievement_reports">
             <CardHeader>
                 <CardTitle>Annual Achievement Reports</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-3">
                 <p className="text-muted-foreground text-sm">
                     Generate a consolidated PDF of submitted weekly achievements for any staff member, including former
                     employees.
                 </p>
-                <div className="flex flex-wrap gap-3">
-                    <select
-                        className="border-input bg-background h-9 min-w-[8rem] rounded-md border px-3 text-sm"
-                        value={String(year)}
+                <select
+                    className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+                    value={String(year)}
+                    disabled={generating}
+                    onChange={(event) => {
+                        setYear(Number(event.target.value));
+                        setSelected(null);
+                        setQuery('');
+                    }}
+                >
+                    {config.years.map((optionYear) => (
+                        <option key={optionYear} value={String(optionYear)}>
+                            {optionYear}
+                        </option>
+                    ))}
+                </select>
+                <div className="relative">
+                    <Input
+                        value={selected ? selected.name : query}
+                        placeholder="Search staff…"
                         disabled={generating}
+                        onFocus={() => setSearchOpen(true)}
+                        onBlur={() => {
+                            window.setTimeout(() => setSearchOpen(false), 150);
+                        }}
                         onChange={(event) => {
-                            setYear(Number(event.target.value));
                             setSelected(null);
-                            setQuery('');
+                            setQuery(event.target.value);
+                            setSearchOpen(true);
                         }}
-                    >
-                        {config.years.map((optionYear) => (
-                            <option key={optionYear} value={String(optionYear)}>
-                                {optionYear}
-                            </option>
-                        ))}
-                    </select>
-                    <div className="relative min-w-[16rem] flex-1">
-                        <Input
-                            value={selected ? selected.name : query}
-                            placeholder="Search staff by name, title, or department…"
-                            disabled={generating}
-                            onFocus={() => setSearchOpen(true)}
-                            onBlur={() => {
-                                window.setTimeout(() => setSearchOpen(false), 150);
-                            }}
-                            onChange={(event) => {
-                                setSelected(null);
-                                setQuery(event.target.value);
-                                setSearchOpen(true);
-                            }}
-                        />
-                        {searchOpen && !selected && (
-                            <div className="bg-popover absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border shadow-md">
-                                {loadingStaff && (
-                                    <p className="text-muted-foreground px-3 py-2 text-xs">Loading staff…</p>
-                                )}
-                                {!loadingStaff && filteredStaff.length === 0 && (
-                                    <p className="text-muted-foreground px-3 py-2 text-xs">
-                                        No staff with submitted weekly reports for {year}.
-                                    </p>
-                                )}
-                                {filteredStaff.map((item) => (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        className="hover:bg-muted flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
-                                        onMouseDown={(event) => event.preventDefault()}
-                                        onClick={() => {
-                                            setSelected(item);
-                                            setQuery('');
-                                            setSearchOpen(false);
-                                        }}
-                                    >
-                                        <span>
-                                            <span className="block text-sm font-medium">{item.name}</span>
-                                            <span className="text-muted-foreground text-xs">
-                                                {[item.title, item.department].filter(Boolean).join(' • ')}
-                                            </span>
+                    />
+                    {searchOpen && !selected && (
+                        <div className="bg-popover absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border shadow-md">
+                            {loadingStaff && (
+                                <p className="text-muted-foreground px-3 py-2 text-xs">Loading staff…</p>
+                            )}
+                            {!loadingStaff && filteredStaff.length === 0 && (
+                                <p className="text-muted-foreground px-3 py-2 text-xs">
+                                    No staff with submitted weekly reports for {year}.
+                                </p>
+                            )}
+                            {filteredStaff.map((item) => (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    className="hover:bg-muted flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onClick={() => {
+                                        setSelected(item);
+                                        setQuery('');
+                                        setSearchOpen(false);
+                                    }}
+                                >
+                                    <span className="min-w-0">
+                                        <span className="block truncate text-sm font-medium">{item.name}</span>
+                                        <span className="text-muted-foreground block truncate text-xs">
+                                            {[item.title, item.department].filter(Boolean).join(' • ')}
                                         </span>
-                                        <Badge variant={item.status === 'active' ? 'outline' : 'secondary'}>
-                                            {item.status}
-                                        </Badge>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                    <Button
-                        type="button"
-                        disabled={!selected || generating}
-                        onClick={async () => {
-                            if (!selected) {
-                                return;
-                            }
-                            setGenerating(true);
-                            try {
-                                await downloadAnnualAchievementReport(
-                                    route('annual-achievement-reports.staff', {
-                                        user_id: selected.id,
-                                        year,
-                                    }),
-                                );
-                                notify('success', `Report downloaded for ${selected.name}.`);
-                            } catch {
-                                notify('error', 'Could not generate the report. Please try again.');
-                            } finally {
-                                setGenerating(false);
-                            }
-                        }}
-                    >
-                        {generating ? <Loader2Icon className="animate-spin" /> : null}
-                        {generating ? 'Generating…' : 'Generate & Download PDF'}
-                    </Button>
+                                    </span>
+                                    <Badge variant={item.status === 'active' ? 'outline' : 'secondary'}>
+                                        {item.status}
+                                    </Badge>
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
+                <Button
+                    type="button"
+                    className="w-full"
+                    disabled={!selected || generating}
+                    onClick={async () => {
+                        if (!selected) {
+                            return;
+                        }
+                        setGenerating(true);
+                        try {
+                            await downloadAnnualAchievementReport(
+                                route('annual-achievement-reports.staff', {
+                                    user_id: selected.id,
+                                    year,
+                                }),
+                            );
+                            notify('success', `Report downloaded for ${selected.name}.`);
+                        } catch {
+                            notify('error', 'Could not generate the report. Please try again.');
+                        } finally {
+                            setGenerating(false);
+                        }
+                    }}
+                >
+                    {generating ? <Loader2Icon className="animate-spin" /> : null}
+                    {generating ? 'Generating…' : 'Generate & Download PDF'}
+                </Button>
                 {generating && (
                     <p className="text-muted-foreground text-sm">
                         Please do not close this window until generation is complete.
