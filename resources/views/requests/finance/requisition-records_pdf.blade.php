@@ -3,15 +3,35 @@
 
 <head>
     <style>
+        @page {
+            size: A4 landscape;
+            margin: 18mm 10mm 10mm 10mm;
+        }
+
         body {
             font-family: Arial, sans-serif;
             font-size: 9pt;
+            margin: 0;
+        }
+
+        .page-logo {
+            position: fixed;
+            top: -12mm;
+            left: 0;
+            right: 0;
+            height: 12mm;
+            text-align: center;
+        }
+
+        .page-logo img {
+            max-height: 32px;
+            max-width: 120px;
         }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 20px;
+            margin-top: 12px;
             font-size: 9pt;
         }
 
@@ -21,6 +41,8 @@
             padding: 5px;
             text-align: left;
             font-size: 9pt;
+            vertical-align: top;
+            word-wrap: break-word;
         }
 
         h2,
@@ -29,14 +51,26 @@
             margin: 0;
             font-size: 9pt;
         }
+
+        h2 {
+            font-size: 11pt;
+            margin-bottom: 2px;
+        }
     </style>
 </head>
 
 <body>
+    @if(!empty($logoAbsolutePath) && is_file($logoAbsolutePath))
+        <div class="page-logo">
+            <img src="{{ $logoAbsolutePath }}" alt="Logo">
+        </div>
+    @endif
 
-    <h2>MARS COMMUNICATION</h2>
+    <h2>{{ $organizationName ?? 'ADILISHA' }}</h2>
     <h4>REQUISITION RECORDS REPORT</h4>
-    <h4>{{ $department }} DEPARTMENT</h4>
+    @if(!empty($department))
+        <h4>{{ $department }}</h4>
+    @endif
 
     <table>
         <thead>

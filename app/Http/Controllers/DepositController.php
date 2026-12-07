@@ -7,6 +7,7 @@ use App\Exports\RunningBalanceExport;
 use App\Models\Deposit;
 use App\Models\Request as FinanceRequest;
 use App\Services\CashFlowForecastService;
+use App\Services\SystemSettingService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -18,6 +19,7 @@ class DepositController extends Controller
 {
     public function __construct(
         private readonly CashFlowForecastService $cashFlowForecast,
+        private readonly SystemSettingService $systemSettings,
     ) {}
 
     /**
@@ -169,7 +171,7 @@ class DepositController extends Controller
 
         $data = $this->getCashflowTransactions($filterType);
         $transactions = $data['transactions'];
-        $department = strtoupper(Auth::user()->department->name);
+        $department = $this->departmentHeadingForPdf(Auth::user());
 
         if ($filterType === 'daily' || $filterType === 'monthly') {
             $isFiltered = true;
@@ -182,7 +184,9 @@ class DepositController extends Controller
                 'transactions' => $transactions,
                 'department' => $department,
                 'filterType' => $filterType,
-                'isFiltered' => $isFiltered, // ✅ Add this line
+                'isFiltered' => $isFiltered,
+                'organizationName' => $this->organizationNameForPdf(),
+                'logoAbsolutePath' => $this->systemSettings->formsLogoAbsolutePath(),
             ]);
 
             return $pdf->download('daily_running_balance_report.pdf');
@@ -335,7 +339,7 @@ class DepositController extends Controller
             $search !== '' ? $search : null
         );
         $transactions = $data['transactions'];
-        $department = strtoupper(optional(Auth::user()->department)->name ?? 'DEPARTMENT');
+        $department = $this->departmentHeadingForPdf(Auth::user());
         $isFiltered = in_array($filterType, ['daily', 'monthly'], true);
 
         if ($format === 'pdf') {
@@ -344,6 +348,8 @@ class DepositController extends Controller
                 'department' => $department,
                 'filterType' => $filterType,
                 'isFiltered' => $isFiltered,
+                'organizationName' => $this->organizationNameForPdf(),
+                'logoAbsolutePath' => $this->systemSettings->formsLogoAbsolutePath(),
             ]);
 
             return $pdf->download('requisition_records_report.pdf');
@@ -420,5 +426,27 @@ class DepositController extends Controller
     public function destroy(Deposit $deposit)
     {
         //
+    }
+
+    private function organizationNameForPdf(): string
+    {
+        $name = trim((string) ($this->systemSettings->branding()['appName'] ?? ''));
+
+        return $name !== '' ? mb_strtoupper($name) : 'ADILISHA';
+    }
+
+    private function departmentHeadingForPdf(mixed $user): string
+    {
+        $raw = trim((string) (optional($user)->department?->name ?? ''));
+        if ($raw === '') {
+            return '';
+        }
+
+        $upper = mb_strtoupper($raw);
+        if (str_ends_with($upper, 'DEPARTMENT')) {
+            return $upper;
+        }
+
+        return $upper.' DEPARTMENT';
     }
 }
